@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Facturas para autónomos</title>
+<style>
+  :root { --fondo:#f5f6f8; --carta:#fff; --texto:#1d2330; --suave:#6b7280; --borde:#e2e5eb; --acento:#0f766e; --rojo:#c0392b; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif; background:var(--fondo); color:var(--texto); }
+  nav { display:flex; gap:4px; padding:14px 20px; background:#fff; border-bottom:1px solid var(--borde); position:sticky; top:0; z-index:5; flex-wrap:wrap; align-items:center; }
+  nav b { margin-right:16px; font-size:17px; }
+  nav button { background:none; color:var(--suave); border:0; padding:8px 12px; border-radius:8px; font:inherit; font-weight:600; cursor:pointer; }
+  nav button.activo { background:#e6f4f1; color:var(--acento); }
+  main { max-width:1000px; margin:auto; padding:20px; }
+  .carta { background:var(--carta); border:1px solid var(--borde); border-radius:12px; padding:20px; margin-bottom:16px; }
+  h2 { margin:0 0 14px; font-size:19px; }
+  label { display:block; font-size:13px; font-weight:600; color:var(--suave); margin:10px 0 4px; }
+  input, select, textarea { width:100%; padding:8px 10px; border:1px solid var(--borde); border-radius:8px; font:inherit; background:#fff; color:inherit; }
+  .g2 { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .g3 { display:grid; grid-template-columns:repeat(3,1fr); gap:12px; }
+  .g4 { display:grid; grid-template-columns:repeat(4,1fr); gap:12px; }
+  @media (max-width:700px){ .g2,.g3,.g4 { grid-template-columns:1fr; } }
+  button.b { border:0; border-radius:8px; padding:9px 14px; font:inherit; font-weight:600; cursor:pointer; background:var(--acento); color:#fff; }
+  button.sec { background:#e6f4f1; color:var(--acento); }
+  button.peligro { background:none; border:0; color:var(--rojo); padding:4px 6px; font:inherit; font-size:13px; font-weight:600; cursor:pointer; }
+  .acciones { display:flex; gap:8px; flex-wrap:wrap; margin-top:14px; }
+  table { width:100%; border-collapse:collapse; }
+  th, td { padding:8px 6px; border-bottom:1px solid var(--borde); text-align:left; font-size:14px; }
+  th { color:var(--suave); font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.03em; }
+  td.n, th.n { text-align:right; white-space:nowrap; }
+  .lineas input { padding:6px 8px; }
+  .totales { margin-left:auto; width:320px; max-width:100%; margin-top:12px; }
+  .totales div { display:flex; justify-content:space-between; padding:4px 0; }
+  .totales .gran { font-size:19px; font-weight:700; border-top:2px solid var(--texto); margin-top:6px; padding-top:8px; }
+  .aviso { background:#fff8e6; border:1px solid #f3d48a; color:#7a5a00; padding:10px 12px; border-radius:8px; font-size:13px; }
+  .vacio { color:var(--suave); text-align:center; padding:24px; }
+  .estado { font-size:12px; font-weight:600; padding:2px 8px; border-radius:99px; cursor:pointer; border:0; }
+  .pagada { background:#dcfce7; color:#166534; } .pendiente { background:#fef3c7; color:#92400e; }
+  .oculto { display:none !important; }
+
+  /* ---- la factura impresa ---- */
+  #hoja { display:none; }
+  @media print {
+    @page { size:A4; margin:16mm; }
+    body { background:#fff; }
+    nav, main { display:none !important; }
+    #hoja { display:block; font-size:12.5px; color:#000; }
+    #hoja h1 { font-size:26px; margin:0; letter-spacing:.04em; }
+    #hoja .cab { display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:28px; }
+    #hoja .partes { display:grid; grid-template-columns:1fr 1fr; gap:24px; margin-bottom:24px; }
+    #hoja .partes h4 { margin:0 0 4px; font-size:11px; text-transform:uppercase; color:#555; letter-spacing:.05em; }
+    #hoja table th { border-bottom:2px solid #000; color:#000; }
+    #hoja .totales { width:280px; }
+    #hoja .pie { margin-top:36px; font-size:11px; color:#444; white-space:pre-wrap; }
+  }
+</style>
+</head>
+<body>
+<nav>
+  <b>🧾 Facturas</b>
+  <button data-v="nueva" class="activo">Nueva factura</button>
+  <button data-v="lista">Facturas</button>
+  <button data-v="trimestre">Resumen trimestral</button>
+  <button data-v="datos">Mis datos y clientes</button>
+</nav>
+
+<main>
+  <!-- ===== NUEVA FACTURA ===== -->
+  <section id="v-nueva">
+    <div class="carta" id="faltanDatos" style="display:none"><div class="aviso">Primero rellena <b>Mis datos</b> (nombre, NIF y dirección): son obligatorios en una factura.</div></div>
+    <div class="carta">
+      <h2 id="tituloFactura">Nueva factura</h2>
+      <div class="g4">
+        <div><label>Serie</label><input id="f-serie" value="A"></div>
+        <div><label>Número</label><input id="f-num" type="number" min="1"></div>
+        <div><label>Fecha</label><input id="f-fecha" type="date"></div>
+        <div><label>Vencimiento</label><input id="f-vence" type="date"></div>
+      </div>
+      <div class="g2">
+        <div><label>Cliente</label><select id="f-cliente"></select></div>
+        <div><label>¿Cliente nuevo?</label><button class="b sec" id="irClientes" style="width:100%">+ Añadir cliente</button></div>
+      </div>
+    </div>
+
+    <div class="carta">
+      <h2>Conceptos</h2>
+      <table class="lineas">
+        <thead><tr><th style="width:52%">Descripción</th><th class="n">Cantidad</th><th class="n">Precio (€)</th><th class="n">Importe</th><th></th></tr></thead>
+        <tbody id="f-lineas"></tbody>
+      </table>
+      <button class="b sec" id="addLinea" style="margin-top:10px">+ Añadir línea</button>
+
+      <div class="g3" style="margin-top:14px">
+        <div><label>IVA</label>
+          <select id="f-iva"><option value="21">21 % (general)</option><option value="10">10 % (reducido)</option><option value="4">4 % (superreducido)</option><option value="0">0 % / exento</option></select></div>
+        <div><label>Retención IRPF</label>
+          <select id="f-irpf"><option value="15">15 %</option><option value="7">7 % (nuevos autónomos)</option><option value="0">Sin retención</option></select></div>
+        <div><label>Motivo si IVA 0 %</label><input id="f-exencion" placeholder="Ej.: Exento art. 20 Ley 37/1992"></div>
+      </div>
+      <label>Notas (forma de pago, IBAN…)</label>
+      <textarea id="f-notas" rows="2"></textarea>
+
+      <div class="totales" id="f-totales"></div>
+      <div class="acciones">
+        <button class="b" id="guardar">💾 Guardar factura</button>
+        <button class="b sec" id="imprimir">🖨️ Guardar como PDF / imprimir</button>
+        <button class="b sec" id="limpiar">Empezar otra</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===== LISTA ===== -->
+  <section id="v-lista" class="oculto">
+    <div class="carta">
+      <h2>Facturas emitidas</h2>
+      <div class="g3"><div><label>Buscar</label><input id="buscar" placeholder="Cliente o número"></div>
+        <div><label>Año</label><select id="anioLista"></select></div><div></div></div>
+      <div id="tablaLista" style="margin-top:12px"></div>
+      <div class="acciones"><button class="b sec" id="exportCSV">⬇ Exportar a Excel (.csv)</button></div>
+    </div>
+  </section>
+
+  <!-- ===== TRIMESTRE ===== -->
+  <section id="v-trimestre" class="oculto">
+    <div class="carta">
+      <h2>Resumen por trimestre</h2>
+      <div class="g3"><div><label>Año</label><select id="anioTri"></select></div></div>
+      <div id="tablaTri" style="margin-top:12px"></div>
+      <p class="aviso" style="margin-top:14px">Datos orientativos de las facturas <b>emitidas</b> para ayudarte con los modelos 303 (IVA) y 130 (IRPF). Para presentarlos necesitas también tus gastos deducibles: revísalo con tu gestor.</p>
+    </div>
+  </section>
+
+  <!-- ===== DATOS ===== -->
+  <section id="v-datos" class="oculto">
+    <div class="carta">
+      <h2>Mis datos (emisor)</h2>
+      <div class="g2">
+        <div><label>Nombre y apellidos / razón social</label><input id="e-nombre"></div>
+        <div><label>NIF</label><input id="e-nif"></div>
+        <div><label>Dirección</label><input id="e-dir"></div>
+        <div><label>CP, ciudad y provincia</label><input id="e-ciudad"></div>
+        <div><label>Email</label><input id="e-email"></div>
+        <div><label>Teléfono</label><input id="e-tel"></div>
+      </div>
+      <label>IBAN para cobrar (sale en la factura)</label><input id="e-iban">
+      <label>Texto al pie de las facturas</label><textarea id="e-pie" rows="2" placeholder="Gracias por tu confianza."></textarea>
+      <div class="acciones"><button class="b" id="guardarEmisor">Guardar mis datos</button></div>
+    </div>
+    <div class="carta">
+      <h2>Clientes</h2>
+      <div class="g2">
+        <div><label>Nombre / empresa</label><input id="c-nombre"></div>
+        <div><label>NIF / CIF</label><input id="c-nif"></div>
+        <div><label>Dirección</label><input id="c-dir"></div>
+        <div><label>CP, ciudad y provincia</label><input id="c-ciudad"></div>
+      </div>
+      <div class="acciones"><button class="b" id="addCliente">+ Guardar cliente</button></div>
+      <div id="tablaClientes" style="margin-top:12px"></div>
+    </div>
+    <div class="carta">
+      <h2>Copia de seguridad</h2>
+      <p style="margin-top:0;color:var(--suave)">Todo se guarda solo en este navegador. Descarga una copia de vez en cuando por si cambias de ordenador o borras el historial.</p>
+      <div class="acciones">
+        <button class="b sec" id="backup">⬇ Descargar copia (.json)</button>
+        <label class="b sec" style="margin:0;color:var(--acento);font-size:15px;cursor:pointer">⬆ Restaurar copia<input type="file" id="restore" accept=".json" style="display:none"></label>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="hoja"></div>
+
+<script>
+const $ = id => document.getElementById(id);
+const CLAVE = 'facturas-autonomos-v1';
+let db = { emisor: {}, clientes: [], facturas: [] };
+try { db = Object.assign(db, JSON.parse(localStorage.getItem(CLAVE) || '{}')); } catch (e) {}
+const guardarDB = () => localStorage.setItem(CLAVE, JSON.stringify(db));
+const eur = n => n.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' });
+const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const hoyISO = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+const fechaES = s => s ? s.split('-').reverse().join('/') : '';
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+// ---------- navegación ----------
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => ver(b.dataset.v));
+function ver(v) {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('activo', b.dataset.v === v));
+  ['nueva', 'lista', 'trimestre', 'datos'].forEach(x => $('v-' + x).classList.toggle('oculto', x !== v));
+  if (v === 'lista') pintarLista();
+  if (v === 'trimestre') pintarTrimestre();
+  if (v === 'datos') pintarDatos();
+  if (v === 'nueva') { pintarSelectClientes(); $('faltanDatos').style.display = emisorCompleto() ? 'none' : ''; }
+}
+
+// ---------- emisor y clientes ----------
+const camposEmisor = ['nombre', 'nif', 'dir', 'ciudad', 'email', 'tel', 'iban', 'pie'];
+const emisorCompleto = () => db.emisor.nombre && db.emisor.nif && db.emisor.dir;
+function pintarDatos() {
+  camposEmisor.forEach(c => $('e-' + c).value = db.emisor[c] || '');
+  $('tablaClientes').innerHTML = db.clientes.length ? `<table><thead><tr><th>Cliente</th><th>NIF</th><th>Dirección</th><th></th></tr></thead><tbody>${
+    db.clientes.map(c => `<tr><td>${esc(c.nombre)}</td><td>${esc(c.nif)}</td><td>${esc(c.dir)} ${esc(c.ciudad)}</td>
+      <td class="n"><button class="peligro" data-borrar-cliente="${c.id}">Borrar</button></td></tr>`).join('')}</tbody></table>` : '<div class="vacio">Aún no hay clientes.</div>';
+}
+$('guardarEmisor').onclick = () => { camposEmisor.forEach(c => db.emisor[c] = $('e-' + c).value.trim()); guardarDB(); alert('Datos guardados.'); };
+$('addCliente').onclick = () => {
+  const c = { id: uid(), nombre: $('c-nombre').value.trim(), nif: $('c-nif').value.trim(), dir: $('c-dir').value.trim(), ciudad: $('c-ciudad').value.trim() };
+  if (!c.nombre) return alert('Pon al menos el nombre del cliente.');
+  db.clientes.push(c); guardarDB(); ['nombre', 'nif', 'dir', 'ciudad'].forEach(x => $('c-' + x).value = ''); pintarDatos();
+};
+$('tablaClientes').onclick = e => {
+  const id = e.target.dataset.borrarCliente; if (!id) return;
+  if (!confirm('¿Borrar este cliente? Las facturas ya hechas no cambian.')) return;
+  db.clientes = db.clientes.filter(c => c.id !== id); guardarDB(); pintarDatos();
+};
+function pintarSelectClientes() {
+  const sel = $('f-cliente'), v = sel.value;
+  sel.innerHTML = '<option value="">— Elige cliente —</option>' + db.clientes.map(c => `<option value="${c.id}">${esc(c.nombre)}</option>`).join('');
+  sel.value = v;
+}
+$('irClientes').onclick = () => ver('datos');
+
+// ---------- factura en edición ----------
+let editando = null; // id de factura si se está editando una guardada
+function siguienteNumero(serie, anio) {
+  const nums = db.facturas.filter(f => f.serie === serie && f.fecha.startsWith(anio)).map(f => f.num);
+  return nums.length ? Math.max(...nums) + 1 : 1;
+}
+function nuevaFactura() {
+  editando = null;
+  $('tituloFactura').textContent = 'Nueva factura';
+  $('f-fecha').value = hoyISO();
+  const v = new Date(); v.setDate(v.getDate() + 30); $('f-vence').value = new Date(v - v.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+  $('f-num').value = siguienteNumero($('f-serie').value.trim() || 'A', $('f-fecha').value.slice(0, 4));
+  $('f-cliente').value = ''; $('f-notas').value = db.emisor.iban ? `Pago por transferencia a ${db.emisor.iban}` : '';
+  $('f-iva').value = '21'; $('f-irpf').value = '15'; $('f-exencion').value = '';
+  $('f-lineas').innerHTML = ''; addLinea(); calcular();
+}
+function addLinea(l = { desc: '', cant: 1, precio: '' }) {
+  const tr = document.createElement('tr');
+  tr.innerHTML = `<td><input class="l-desc" value="${esc(l.desc)}" placeholder="Ej.: Diseño de página web"></td>
+    <td class="n"><input class="l-cant" type="number" step="any" value="${l.cant}" style="width:80px;text-align:right"></td>
+    <td class="n"><input class="l-precio" type="number" step="any" value="${l.precio}" style="width:110px;text-align:right"></td>
+    <td class="n l-imp"></td><td class="n"><button class="peligro" title="Quitar">✕</button></td>`;
+  tr.querySelector('button').onclick = () => { tr.remove(); calcular(); };
+  $('f-lineas').appendChild(tr);
+}
+$('addLinea').onclick = () => { addLinea(); calcular(); };
+function leerFactura() {
+  const lineas = [...$('f-lineas').querySelectorAll('tr')].map(tr => ({
+    desc: tr.querySelector('.l-desc').value.trim(),
+    cant: parseFloat(tr.querySelector('.l-cant').value) || 0,
+    precio: parseFloat(tr.querySelector('.l-precio').value) || 0
+  })).filter(l => l.desc || l.precio);
+  const f = {
+    serie: $('f-serie').value.trim() || 'A', num: parseInt($('f-num').value) || 1, fecha: $('f-fecha').value, vence: $('f-vence').value,
+    clienteId: $('f-cliente').value, iva: +$('f-iva').value, irpf: +$('f-irpf').value, exencion: $('f-exencion').value.trim(),
+    notas: $('f-notas').value.trim(), lineas
+  };
+  return Object.assign(f, totales(f));
+}
+function totales(f) {
+  const base = r2(f.lineas.reduce((s, l) => s + r2(l.cant * l.precio), 0));
+  const cuotaIva = r2(base * f.iva / 100), ret = r2(base * f.irpf / 100);
+  return { base, cuotaIva, ret, total: r2(base + cuotaIva - ret) };
+}
+function htmlTotales(f) {
+  return `<div><span>Base imponible</span><b>${eur(f.base)}</b></div>
+    <div><span>IVA ${f.iva} %</span><span>${eur(f.cuotaIva)}</span></div>
+    ${f.irpf ? `<div><span>Retención IRPF ${f.irpf} %</span><span>−${eur(f.ret)}</span></div>` : ''}
+    <div class="gran"><span>Total</span><span>${eur(f.total)}</span></div>`;
+}
+function calcular() {
+  $('f-lineas').querySelectorAll('tr').forEach(tr => {
+    const c = parseFloat(tr.querySelector('.l-cant').value) || 0, p = parseFloat(tr.querySelector('.l-precio').value) || 0;
+    tr.querySelector('.l-imp').textContent = eur(r2(c * p));
+  });
+  $('f-totales').innerHTML = htmlTotales(leerFactura());
+}
+$('v-nueva').addEventListener('input', calcular);
+$('f-serie').addEventListener('change', () => { if (!editando) $('f-num').value = siguienteNumero($('f-serie').value.trim() || 'A', $('f-fecha').value.slice(0, 4)); });
+
+function validar(f) {
+  if (!emisorCompleto()) return 'Rellena primero tus datos (nombre, NIF y dirección) en "Mis datos".';
+  if (!f.clienteId) return 'Elige un cliente.';
+  if (!f.fecha) return 'Pon la fecha.';
+  if (!f.lineas.length) return 'Añade al menos un concepto con precio.';
+  if (f.iva === 0 && !f.exencion) return 'Si el IVA es 0 %, indica el motivo de la exención (es obligatorio en la factura).';
+  const dup = db.facturas.find(x => x.serie === f.serie && x.num === f.num && x.fecha.slice(0, 4) === f.fecha.slice(0, 4) && x.id !== editando);
+  if (dup) return `Ya existe la factura ${f.serie}-${f.fecha.slice(0, 4)}-${String(f.num).padStart(3, '0')}. La numeración no puede repetirse.`;
+  return '';
+}
+$('guardar').onclick = () => {
+  const f = leerFactura(), err = validar(f); if (err) return alert(err);
+  const cliente = db.clientes.find(c => c.id === f.clienteId);
+  f.cliente = { ...cliente }; f.emisor = { ...db.emisor };       // copia: si luego cambias datos, la factura no cambia
+  if (editando) { const i = db.facturas.findIndex(x => x.id === editando); f.id = editando; f.pagada = db.facturas[i].pagada; db.facturas[i] = f; }
+  else { f.id = uid(); f.pagada = false; db.facturas.push(f); editando = f.id; }
+  guardarDB(); $('tituloFactura').textContent = `Factura ${codigo(f)} guardada`;
+};
+$('limpiar').onclick = nuevaFactura;
+const codigo = f => `${f.serie}-${f.fecha.slice(0, 4)}-${String(f.num).padStart(3, '0')}`;
+
+// ---------- impresión ----------
+function imprimirFactura(f) {
+  const e = f.emisor || db.emisor, c = f.cliente || db.clientes.find(x => x.id === f.clienteId) || {};
+  $('hoja').innerHTML = `
+    <div class="cab"><div><h1>FACTURA</h1><div>Nº <b>${codigo(f)}</b></div></div>
+      <div style="text-align:right">Fecha: <b>${fechaES(f.fecha)}</b>${f.vence ? `<br>Vencimiento: ${fechaES(f.vence)}` : ''}</div></div>
+    <div class="partes">
+      <div><h4>Emisor</h4><b>${esc(e.nombre)}</b><br>NIF: ${esc(e.nif)}<br>${esc(e.dir)}<br>${esc(e.ciudad)}${e.email ? '<br>' + esc(e.email) : ''}${e.tel ? '<br>' + esc(e.tel) : ''}</div>
+      <div><h4>Cliente</h4><b>${esc(c.nombre)}</b>${c.nif ? '<br>NIF: ' + esc(c.nif) : ''}<br>${esc(c.dir)}<br>${esc(c.ciudad)}</div>
+    </div>
+    <table><thead><tr><th>Descripción</th><th class="n">Cant.</th><th class="n">Precio</th><th class="n">Importe</th></tr></thead><tbody>
+      ${f.lineas.map(l => `<tr><td>${esc(l.desc)}</td><td class="n">${l.cant.toLocaleString('es-ES')}</td><td class="n">${eur(l.precio)}</td><td class="n">${eur(r2(l.cant * l.precio))}</td></tr>`).join('')}
+    </tbody></table>
+    <div class="totales">${htmlTotales(f)}</div>
+    ${f.iva === 0 && f.exencion ? `<p><b>Operación exenta de IVA:</b> ${esc(f.exencion)}</p>` : ''}
+    <div class="pie">${esc(f.notas)}${f.notas && e.pie ? '\n\n' : ''}${esc(e.pie)}</div>`;
+  const t = document.title; document.title = `Factura ${codigo(f)}`; window.print(); document.title = t;
+}
+$('imprimir').onclick = () => {
+  const f = leerFactura(), err = validar(f); if (err) return alert(err);
+  f.cliente = db.clientes.find(c => c.id === f.clienteId); imprimirFactura(f);
+};
+
+// ---------- lista ----------
+const anios = () => { const s = new Set(db.facturas.map(f => f.fecha.slice(0, 4))); s.add(String(new Date().getFullYear())); return [...s].sort().reverse(); };
+function rellenarAnios(sel) { const v = sel.value; sel.innerHTML = anios().map(a => `<option>${a}</option>`).join(''); if (v) sel.value = v; }
+function pintarLista() {
+  rellenarAnios($('anioLista'));
+  const q = $('buscar').value.toLowerCase(), a = $('anioLista').value;
+  const fs = db.facturas.filter(f => f.fecha.startsWith(a) && (codigo(f).toLowerCase().includes(q) || (f.cliente?.nombre || '').toLowerCase().includes(q)))
+    .sort((x, y) => y.fecha.localeCompare(x.fecha) || y.num - x.num);
+  $('tablaLista').innerHTML = fs.length ? `<table><thead><tr><th>Nº</th><th>Fecha</th><th>Cliente</th><th class="n">Base</th><th class="n">Total</th><th>Estado</th><th></th></tr></thead><tbody>${
+    fs.map(f => `<tr><td>${codigo(f)}</td><td>${fechaES(f.fecha)}</td><td>${esc(f.cliente?.nombre)}</td><td class="n">${eur(f.base)}</td><td class="n"><b>${eur(f.total)}</b></td>
+      <td><button class="estado ${f.pagada ? 'pagada' : 'pendiente'}" data-pago="${f.id}">${f.pagada ? 'Cobrada' : 'Pendiente'}</button></td>
+      <td class="n"><button class="peligro" style="color:var(--acento)" data-pdf="${f.id}">PDF</button><button class="peligro" style="color:var(--acento)" data-editar="${f.id}">Editar</button><button class="peligro" data-borrar="${f.id}">Borrar</button></td></tr>`).join('')}</tbody></table>
+    <p style="color:var(--suave);font-size:13px">${fs.length} facturas · Facturado: <b>${eur(r2(fs.reduce((s, f) => s + f.base, 0)))}</b> de base · Pendiente de cobro: <b>${eur(r2(fs.filter(f => !f.pagada).reduce((s, f) => s + f.total, 0)))}</b></p>`
+    : '<div class="vacio">No hay facturas.</div>';
+}
+$('buscar').oninput = pintarLista; $('anioLista').onchange = pintarLista;
+$('tablaLista').onclick = e => {
+  const d = e.target.dataset, f = db.facturas.find(x => x.id === (d.pago || d.pdf || d.editar || d.borrar)); if (!f) return;
+  if (d.pago) { f.pagada = !f.pagada; guardarDB(); pintarLista(); }
+  if (d.pdf) imprimirFactura(f);
+  if (d.borrar && confirm(`¿Borrar la factura ${codigo(f)}? Ojo: en España no se deben dejar huecos en la numeración; normalmente se hace una factura rectificativa.`)) {
+    db.facturas = db.facturas.filter(x => x !== f); guardarDB(); pintarLista();
+  }
+  if (d.editar) {
+    ver('nueva'); editando = f.id; $('tituloFactura').textContent = `Editando ${codigo(f)}`;
+    $('f-serie').value = f.serie; $('f-num').value = f.num; $('f-fecha').value = f.fecha; $('f-vence').value = f.vence || '';
+    pintarSelectClientes(); $('f-cliente').value = f.clienteId; $('f-iva').value = f.iva; $('f-irpf').value = f.irpf;
+    $('f-exencion').value = f.exencion || ''; $('f-notas').value = f.notas || '';
+    $('f-lineas').innerHTML = ''; f.lineas.forEach(addLinea); calcular();
+  }
+};
+$('exportCSV').onclick = () => {
+  const c = v => `"${String(v).replace(/"/g, '""')}"`, n = v => v.toFixed(2).replace('.', ',');
+  const filas = db.facturas.slice().sort((x, y) => x.fecha.localeCompare(y.fecha)).map(f =>
+    [codigo(f), fechaES(f.fecha), f.cliente?.nombre, f.cliente?.nif, n(f.base), f.iva, n(f.cuotaIva), f.irpf, n(f.ret), n(f.total), f.pagada ? 'Cobrada' : 'Pendiente'].map(c).join(';'));
+  descargar('facturas.csv', '\ufeff' + ['Número;Fecha;Cliente;NIF;Base;IVA %;Cuota IVA;IRPF %;Retención;Total;Estado', ...filas].join('\r\n'), 'text/csv');
+};
+
+// ---------- trimestre ----------
+function pintarTrimestre() {
+  rellenarAnios($('anioTri'));
+  const a = $('anioTri').value;
+  const t = [1, 2, 3, 4].map(q => {
+    const fs = db.facturas.filter(f => f.fecha.startsWith(a) && Math.ceil(+f.fecha.slice(5, 7) / 3) === q);
+    return { q, n: fs.length, base: r2(fs.reduce((s, f) => s + f.base, 0)), iva: r2(fs.reduce((s, f) => s + f.cuotaIva, 0)), ret: r2(fs.reduce((s, f) => s + f.ret, 0)) };
+  });
+  const plazos = ['1-20 abril', '1-20 julio', '1-20 octubre', '1-30 enero'];
+  $('tablaTri').innerHTML = `<table><thead><tr><th>Trimestre</th><th class="n">Facturas</th><th class="n">Ingresos (base)</th><th class="n">IVA repercutido (303)</th><th class="n">IRPF que te retuvieron</th><th>Plazo</th></tr></thead><tbody>${
+    t.map(x => `<tr><td>${x.q}T ${a}</td><td class="n">${x.n}</td><td class="n">${eur(x.base)}</td><td class="n">${eur(x.iva)}</td><td class="n">${eur(x.ret)}</td><td>${plazos[x.q - 1]}</td></tr>`).join('')}
+    <tr><td><b>Año</b></td><td class="n"><b>${t.reduce((s, x) => s + x.n, 0)}</b></td><td class="n"><b>${eur(r2(t.reduce((s, x) => s + x.base, 0)))}</b></td><td class="n"><b>${eur(r2(t.reduce((s, x) => s + x.iva, 0)))}</b></td><td class="n"><b>${eur(r2(t.reduce((s, x) => s + x.ret, 0)))}</b></td><td></td></tr></tbody></table>`;
+}
+$('anioTri').onchange = pintarTrimestre;
+
+// ---------- copia de seguridad ----------
+function descargar(nombre, contenido, tipo) {
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([contenido], { type: tipo })); a.download = nombre; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+$('backup').onclick = () => descargar(`facturas-copia-${hoyISO()}.json`, JSON.stringify(db, null, 2), 'application/json');
+$('restore').onchange = async e => {
+  const file = e.target.files[0]; if (!file) return;
+  try {
+    const d = JSON.parse(await file.text());
+    if (!Array.isArray(d.facturas) || !Array.isArray(d.clientes)) throw 0;
+    if (!confirm(`La copia tiene ${d.facturas.length} facturas y ${d.clientes.length} clientes. ¿Sustituir lo que hay ahora?`)) return;
+    db = Object.assign({ emisor: {}, clientes: [], facturas: [] }, d); guardarDB(); pintarDatos(); alert('Copia restaurada.');
+  } catch { alert('Ese archivo no es una copia válida.'); }
+  e.target.value = '';
+};
+
+nuevaFactura(); ver('nueva');
+</script>
+</body>
+</html>
